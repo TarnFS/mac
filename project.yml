@@ -1,0 +1,37 @@
+name: TarnFS
+options:
+  bundleIdPrefix: com.tarnfs
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  TarnFS:
+    type: application
+    platform: macOS
+    sources:
+      - TarnFS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tarnfs.mac
+        PRODUCT_NAME: TarnFS
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: TarnFS
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Licensed under AGPL-3.0-only"
+        CODE_SIGN_ENTITLEMENTS: TarnFS/TarnFS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+schemes:
+  TarnFS:
+    build:
+      targets:
+        TarnFS: all
+    run:
+      config: Debug
+    archive:
+      config: Release
