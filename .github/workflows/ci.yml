@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
+    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '"macos-15"') }}
     steps:
       - uses: actions/checkout@v4
       - name: Install xcodegen
