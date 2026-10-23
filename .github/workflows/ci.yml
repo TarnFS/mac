@@ -7,11 +7,11 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install xcodegen
-        run: brew install xcodegen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
       - name: Build
