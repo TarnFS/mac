@@ -4,6 +4,8 @@ import TarnFSKit
 enum SignInProblem: Error, Equatable {
     case address(ServerAddressError)
     case drive(TarnFSError)
+    /// Signed out here, but the server may still list this Mac.
+    case serverNotTold
     case otherServer
     case serverTooOld
     case timedOut
@@ -42,6 +44,8 @@ enum SignInProblem: Error, Equatable {
             "Too many attempts. Try again later."
         case .drive(.storage):
             "TarnFS could not use your Keychain."
+        case .serverNotTold:
+            "Signed out on this Mac. The server could not be told, so remove this Mac under Devices in the web app."
         case .otherServer:
             "The sign-in was approved by a different server than the one you entered."
         case .serverTooOld:

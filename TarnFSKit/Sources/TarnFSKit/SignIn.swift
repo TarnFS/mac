@@ -47,7 +47,7 @@ public enum SignIn {
                 throw TarnFSError.storage
             }
         } catch {
-            await revokeDevice(deviceID, using: api, within: revokeLimit)
+            _ = await revokeDevice(deviceID, using: api, within: revokeLimit)
             throw error
         }
         return Session(signIn: signIn, store: store, transport: transport, now: now, revokeLimit: revokeLimit)

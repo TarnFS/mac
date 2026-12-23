@@ -126,9 +126,9 @@ final class AppModel {
         signOutFailed = false
         defer { isSigningOut = false }
         do {
-            try await session.signOut()
+            let serverTold = try await session.signOut()
             self.session = nil
-            state = .signedOut(nil)
+            state = .signedOut(serverTold ? nil : .serverNotTold)
         } catch {
             signOutFailed = true
         }

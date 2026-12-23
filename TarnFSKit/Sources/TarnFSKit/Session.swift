@@ -27,6 +27,8 @@ public actor Session: Redacted {
     private var signIn: SavedSignIn?
     /// Whether the store is behind `signIn`.
     private var unsaved = false
+    /// Whether the server did not confirm the revoke. Kept for a second try at signing out.
+    private var revokeFailed = false
     private var refreshTask: Task<String, any Error>?
     private var lastWrite: Task<Bool, Never>?
     private var observers: [UUID: AsyncStream<State>.Continuation] = [:]
@@ -83,12 +85,16 @@ public actor Session: Redacted {
     /// Revokes this device on the server if it can, and forgets the sign-in in any case.
     ///
     /// Throws ``TarnFSError/storage`` when the saved sign-in could not be deleted; call again to retry.
-    public func signOut() async throws {
+    ///
+    /// - Returns: `false` when the server did not confirm the revoke, so it may still list this device.
+    @discardableResult
+    public func signOut() async throws -> Bool {
         if let deviceID = signIn?.deviceID {
             // Best effort: the person can also revoke the device in the web app.
-            await revokeDevice(deviceID, using: api, within: revokeLimit)
+            revokeFailed = !(await revokeDevice(deviceID, using: api, within: revokeLimit))
         }
         try await forget()
+        return !revokeFailed
     }
 
     /// The current state, then every change. Ends after `signedOut`.

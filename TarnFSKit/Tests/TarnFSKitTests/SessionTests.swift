@@ -274,7 +274,7 @@ func otherRefreshFailuresDoNotSignOut(failure: RefreshFailure) async throws {
 @Test func signOutRevokesTheDeviceAndDeletes() async throws {
     let fixture = try Fixture(expiresIn: 900) { _ in .init(status: 204) }
 
-    try await fixture.session.signOut()
+    #expect(try await fixture.session.signOut())
 
     let request = try #require(await fixture.transport.requests.first)
     #expect(request.operationID == "revoke_device")
@@ -291,7 +291,8 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
         return request.operationID == "token" ? oauthError("invalid_grant") : problemAnswer(status)
     }
 
-    try await fixture.session.signOut()
+    // A device the server does not know is as good as revoked.
+    #expect(try await fixture.session.signOut() == (status == 404))
 
     #expect(await fixture.store.saved == nil)
 }
@@ -306,6 +307,16 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
     await fixture.store.fail()
     try await fixture.session.signOut()
     #expect(await fixture.store.saved == nil)
+}
+
+@Test func aFailedRevokeIsStillReportedWhenTheDeleteIsRepeated() async throws {
+    let fixture = try Fixture(expiresIn: 900) { _ in problemAnswer(500) }
+    await fixture.store.fail(deleting: true)
+    await #expect(throws: TarnFSError.storage) { try await fixture.session.signOut() }
+
+    await fixture.store.fail()
+
+    #expect(try await fixture.session.signOut() == false)
 }
 
 @Test func signingOutDuringARefreshLeavesNothingSaved() async throws {
@@ -356,7 +367,7 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
     let session = Session(
         signIn: signIn, store: store, transport: transport, now: { clock.now }, revokeLimit: .milliseconds(100))
 
-    try await session.signOut()
+    #expect(try await session.signOut() == false)
 
     #expect(await store.saved == nil)
     #expect(await transport.requests.map(\.operationID) == ["revoke_device"])

@@ -249,6 +249,18 @@ private func eventually(_ condition: () async -> Bool) async throws {
         #expect(await fixture.drive.operations == ["revoke_device"])
     }
 
+    @Test func aSignOutTheServerDoesNotHearOfSaysSo() async throws {
+        let fixture = try Fixture(saved: try testSignIn())
+        defer { fixture.cleanUp() }
+        await fixture.model.restore()
+        await fixture.drive.fail(with: .notConnectedToInternet)
+
+        await fixture.model.signOut()
+
+        #expect(fixture.model.state == .signedOut(.serverNotTold))
+        #expect(await fixture.store.saved == nil)
+    }
+
     @Test func aSignOutThatCannotDeleteCanBeRepeated() async throws {
         let fixture = try Fixture(saved: try testSignIn())
         defer { fixture.cleanUp() }
