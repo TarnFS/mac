@@ -53,7 +53,7 @@ private let quick = Preflight.Retry(interval: .milliseconds(10), limit: .seconds
         (.init(status: 404, body: "<html>", contentType: "text/html"), .unexpectedAnswer),
         (.init(status: 302), .unexpectedAnswer),
         (problemAnswer(429, retryAfter: 5), .rateLimited(retryAfter: 5)),
-        (.init(status: 502, body: "<html>", contentType: "text/html"), .serverUnreachable),
+        (.init(status: 502, body: "<html>", contentType: "text/html"), .serverFailed),
     ]
 )
 func anyOtherAnswerIsItsError(answer: StubTransport.Answer, expected: TarnFSError) async throws {

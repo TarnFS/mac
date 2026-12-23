@@ -30,6 +30,10 @@ enum SignInProblem: Error, Equatable {
             "The sign-in was not approved in the browser."
         case .drive(.serverUnreachable):
             "The server could not be reached. Check the address and your connection."
+        case .drive(.serverFailed):
+            "The server has a problem. Try again later."
+        case .drive(.untrustedCertificate):
+            "The server's certificate is not trusted on this Mac."
         case .drive(.unexpectedAnswer):
             "The server gave an unexpected answer. Check that this is the address of a TarnFS drive."
         case .drive(.rateLimited(let seconds?)):

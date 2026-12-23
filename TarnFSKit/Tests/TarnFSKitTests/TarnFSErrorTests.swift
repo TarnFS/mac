@@ -12,8 +12,8 @@ private let problem = #"{"code":"x","detail":"x","status":401,"title":"x","type"
         (401, "application/problem+json", problem, TarnFSError.unauthenticated),
         (401, "text/html", "<html>", .unauthenticated),
         (429, "text/html", "<html>", .rateLimited(retryAfter: 7)),
-        (500, "text/html", "<html>", .serverUnreachable),
-        (503, "text/html", "<html>", .serverUnreachable),
+        (500, "text/html", "<html>", .serverFailed),
+        (503, "text/html", "<html>", .serverFailed),
         (404, "text/html", "<html>", .unexpectedAnswer),
         (200, "text/html", "<html>", .unexpectedAnswer),
         (200, "application/json", "{}", .unexpectedAnswer),
@@ -33,6 +33,19 @@ func meMapsAnswersToErrors(status: Int, type: String, body: String, expected: Ta
 
     await #expect(throws: TarnFSError.serverUnreachable) { try await makeStubAPI(unreachable).me() }
     await #expect(throws: CancellationError.self) { try await makeStubAPI(cancelled).me() }
+}
+
+@Test(
+    arguments: [
+        URLError.Code.secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+        .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+        .clientCertificateRequired,
+    ]
+)
+func certificateProblemsHaveTheirOwnError(code: URLError.Code) async throws {
+    let transport = StubTransport { _ in throw URLError(code) }
+
+    await #expect(throws: TarnFSError.untrustedCertificate) { try await makeStubAPI(transport).me() }
 }
 
 private func makeStubAPI(_ transport: StubTransport) throws -> DriveAPI {

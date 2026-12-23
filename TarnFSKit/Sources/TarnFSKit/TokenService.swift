@@ -57,7 +57,7 @@ struct TokenService: Sendable {
                 let retryAfter = try answer.headers.retryAfter ?? answer.body.applicationProblemJson.retryAfter
                 throw TarnFSError.rateLimited(retryAfter: retryAfter.map { Int($0) })
             case .internalServerError:
-                throw TarnFSError.serverUnreachable
+                throw TarnFSError.serverFailed
             case .undocumented(let status, let payload):
                 // A 401 here says nothing about the saved sign-in; only `invalid_grant` does.
                 throw status == 401 ? .unexpectedAnswer : TarnFSError.status(status, headers: payload.headerFields)

@@ -12,8 +12,12 @@ public enum TarnFSError: Error, Equatable, Sendable {
     case unauthenticated
     /// The sign-in was not approved, or its code was refused.
     case signInDenied(reason: String)
-    /// No answer, or the server failed (5xx).
+    /// No answer.
     case serverUnreachable
+    /// The server failed (5xx).
+    case serverFailed
+    /// The secure connection was not set up, because of a certificate.
+    case untrustedCertificate
     /// Not a TarnFS server, or an answer that makes no sense.
     case unexpectedAnswer
     case rateLimited(retryAfter: Int?)
@@ -27,7 +31,7 @@ extension TarnFSError {
         switch code {
         case 401: .unauthenticated
         case 429: .rateLimited(retryAfter: headers[.retryAfter].flatMap { Int($0) })
-        case 500...599: .serverUnreachable
+        case 500...599: .serverFailed
         default: .unexpectedAnswer
         }
     }
@@ -45,8 +49,15 @@ extension TarnFSError {
         if cause is TarnFSError || cause is CancellationError {
             return cause
         }
-        if (cause as? URLError)?.code == .cancelled {
+        switch (cause as? URLError)?.code {
+        case .cancelled:
             return CancellationError()
+        case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+            .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+            .clientCertificateRequired:
+            return TarnFSError.untrustedCertificate
+        default:
+            break
         }
         if let response {
             return status(response.status.code, headers: response.headerFields)

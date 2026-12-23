@@ -222,11 +222,13 @@ private actor Counter {
 
 enum RefreshFailure: CaseIterable {
     case serverError, htmlServerError, badGateway, rateLimited, htmlRateLimited, offline, otherOAuthError
-    case unauthorized, notBearerBody
+    case unauthorized, notBearerBody, badCertificate
 
     var expected: TarnFSError {
         switch self {
-        case .serverError, .htmlServerError, .badGateway, .offline: .serverUnreachable
+        case .serverError, .htmlServerError, .badGateway: .serverFailed
+        case .offline: .serverUnreachable
+        case .badCertificate: .untrustedCertificate
         case .rateLimited: .rateLimited(retryAfter: 30)
         case .htmlRateLimited: .rateLimited(retryAfter: nil)
         case .otherOAuthError, .unauthorized, .notBearerBody: .unexpectedAnswer
@@ -244,6 +246,7 @@ enum RefreshFailure: CaseIterable {
         case .otherOAuthError: oauthError("invalid_request")
         case .unauthorized: .init(status: 401)
         case .notBearerBody: .init(body: "{}")
+        case .badCertificate: throw URLError(.serverCertificateUntrusted)
         }
     }
 }
