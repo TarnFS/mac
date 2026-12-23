@@ -145,7 +145,7 @@ final class AppModel {
             let session = try await browserSignIn(to: server)
             guard !Task.isCancelled else {
                 // Cancelled too late to stop it, so it is undone.
-                try? await session.signOut()
+                _ = try? await session.signOut()
                 return
             }
             approveURL = nil

@@ -334,7 +334,7 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
     try await letOthersQueue()
     await gate.open()
 
-    try await signOut.value
+    _ = try await signOut.value
     _ = await refresh.result
 
     #expect(await fixture.store.saved == nil)
@@ -445,7 +445,7 @@ private actor HangingStore: CredentialStore {
     try await Task.sleep(for: .milliseconds(300))
     await store.gate.open()
 
-    try await signOut.value
+    _ = try await signOut.value
     _ = await refresh.result
     #expect(await store.saved == nil)
 }
