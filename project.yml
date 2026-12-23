@@ -26,6 +26,17 @@ targets:
         CODE_SIGN_ENTITLEMENTS: TarnFS/TarnFS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  TarnFSTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - TarnFSTests
+    dependencies:
+      - target: TarnFS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tarnfs.mac.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   TarnFS:
     build:
@@ -33,5 +44,9 @@ schemes:
         TarnFS: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - TarnFSTests
     archive:
       config: Release
