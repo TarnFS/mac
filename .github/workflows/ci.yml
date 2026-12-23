@@ -5,16 +5,61 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '"macos-15"') }}
+  lint:
+    runs-on: macos-15
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: xcrun swift-format lint --strict -r TarnFS TarnFSTests
+
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
       - name: Install xcodegen
         run: command -v xcodegen >/dev/null || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
+      - name: Test
+        run: >
+          xcodebuild -project TarnFS.xcodeproj -scheme TarnFS
+          -destination 'platform=macOS' CODE_SIGN_IDENTITY=- test
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install xcodegen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      # Ad-hoc signed: keeps the sandbox entitlements, but it is not notarized.
       - name: Build
         run: >
-          xcodebuild -project TarnFS.xcodeproj -scheme TarnFS -configuration Debug
-          -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project TarnFS.xcodeproj -scheme TarnFS -configuration Release
+          -destination 'generic/platform=macOS' -derivedDataPath build
+          CODE_SIGN_IDENTITY=- build
+      - name: Check and zip the app
+        run: |
+          app=build/Build/Products/Release/TarnFS.app
+          codesign --verify --strict --verbose=2 "$app"
+          codesign -d --entitlements - "$app"
+          lipo "$app/Contents/MacOS/TarnFS" -verify_arch arm64 x86_64
+          ditto -c -k --keepParent "$app" TarnFS.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TarnFS-app
+          path: TarnFS.zip
+          if-no-files-found: error
+          retention-days: 14
