@@ -13,44 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  # One job on purpose: hosted macOS runners are scarce, and a job that waits
+  # 15 minutes for one is cancelled. The whole run takes about 2 minutes.
+  build:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Lint
         run: xcrun swift-format lint --strict -r TarnFS TarnFSTests
-
-  test:
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
       - name: Install xcodegen
+        if: ${{ !cancelled() }}
         run: command -v xcodegen >/dev/null || brew install xcodegen
       - name: Generate project
+        id: project
+        if: ${{ !cancelled() }}
         run: xcodegen generate
       - name: Test
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
         run: >
           xcodebuild -project TarnFS.xcodeproj -scheme TarnFS
           -destination 'platform=macOS' CODE_SIGN_IDENTITY=- test
-
-  app:
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install xcodegen
-        run: command -v xcodegen >/dev/null || brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
       # Ad-hoc signed: keeps the sandbox entitlements, but it is not notarized.
-      - name: Build
+      - name: Build app
+        id: app
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
         run: >
           xcodebuild -project TarnFS.xcodeproj -scheme TarnFS -configuration Release
           -destination 'generic/platform=macOS' -derivedDataPath build
           CODE_SIGN_IDENTITY=- build
       - name: Check and zip the app
+        id: zip
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           app=build/Build/Products/Release/TarnFS.app
           codesign --verify --strict --verbose=2 "$app"
@@ -58,6 +52,7 @@ jobs:
           lipo "$app/Contents/MacOS/TarnFS" -verify_arch arm64 x86_64
           ditto -c -k --keepParent "$app" TarnFS.zip
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.zip.outcome == 'success' }}
         with:
           name: TarnFS-app
           path: TarnFS.zip
