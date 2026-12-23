@@ -1,6 +1,5 @@
 import Foundation
 import OpenAPIRuntime
-import OpenAPIURLSession
 
 /// The last step of signing in.
 public enum SignIn {
@@ -11,7 +10,7 @@ public enum SignIn {
         _ request: SignInRequest,
         code: String,
         store: any CredentialStore,
-        transport: any ClientTransport = URLSessionTransport(),
+        transport: any ClientTransport = DriveTransport.shared,
         now: @escaping @Sendable () -> Date = { Date() },
         revokeLimit: Duration = Session.defaultRevokeLimit
     ) async throws -> Session {

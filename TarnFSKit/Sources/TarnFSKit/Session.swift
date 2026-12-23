@@ -1,6 +1,5 @@
 import Foundation
 import OpenAPIRuntime
-import OpenAPIURLSession
 
 /// A signed-in device: hands out access tokens and keeps the saved sign-in up to date.
 ///
@@ -35,7 +34,7 @@ public actor Session: Redacted {
     public init(
         signIn: SavedSignIn,
         store: any CredentialStore,
-        transport: any ClientTransport = URLSessionTransport(),
+        transport: any ClientTransport = DriveTransport.shared,
         now: @escaping @Sendable () -> Date = { Date() },
         revokeLimit: Duration = Session.defaultRevokeLimit
     ) {

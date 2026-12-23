@@ -1,7 +1,6 @@
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-import OpenAPIURLSession
 
 /// The API of one TarnFS drive.
 public struct DriveAPI: Sendable {
@@ -21,7 +20,7 @@ public struct DriveAPI: Sendable {
     /// - Parameter serverURL: The address of the drive, without `/api/v1`. It may have a path.
     public init(
         serverURL: URL,
-        transport: any ClientTransport = URLSessionTransport(),
+        transport: any ClientTransport = DriveTransport.shared,
         accessToken: @escaping AccessTokenProvider
     ) {
         self.init(
