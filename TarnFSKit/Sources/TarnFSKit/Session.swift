@@ -13,6 +13,8 @@ public actor Session: Redacted {
 
     /// A token with less time left than this is replaced before it is used.
     static let expiryMargin: TimeInterval = 60
+    /// How long revoking a device may take before it is given up.
+    public static let defaultRevokeLimit = Duration.seconds(5)
 
     public nonisolated let server: ServerAddress
     public nonisolated let username: String
@@ -20,6 +22,7 @@ public actor Session: Redacted {
     private let tokens: TokenService
     private let store: any CredentialStore
     private let now: @Sendable () -> Date
+    private let revokeLimit: Duration
 
     /// `nil` once signed out.
     private var signIn: SavedSignIn?
@@ -33,7 +36,8 @@ public actor Session: Redacted {
         signIn: SavedSignIn,
         store: any CredentialStore,
         transport: any ClientTransport = URLSessionTransport(),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        revokeLimit: Duration = Session.defaultRevokeLimit
     ) {
         server = signIn.server
         username = signIn.username
@@ -41,6 +45,7 @@ public actor Session: Redacted {
         self.store = store
         self.transport = transport
         self.now = now
+        self.revokeLimit = revokeLimit
         tokens = TokenService(server: signIn.server, transport: transport, now: now)
     }
 
@@ -82,7 +87,7 @@ public actor Session: Redacted {
     public func signOut() async throws {
         if let deviceID = signIn?.deviceID {
             // Best effort: the person can also revoke the device in the web app.
-            _ = try? await api.client.revokeDevice(path: .init(id: deviceID))
+            await revokeDevice(deviceID, using: api, within: revokeLimit)
         }
         try await forget()
     }

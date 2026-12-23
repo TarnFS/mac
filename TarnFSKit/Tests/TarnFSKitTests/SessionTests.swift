@@ -339,3 +339,23 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
         #expect(!"\(value) \(String(reflecting: value)) \(dumped)".contains("secret"))
     }
 }
+
+@Test func signOutGivesUpOnARevokeThatHangs() async throws {
+    let gate = Gate()
+    let clock = TestClock()
+    let signIn = try testSignIn(expiresIn: 900, clock: clock)
+    let store = MemoryStore(signIn)
+    // The gate ignores cancellation, like a request that will not stop.
+    let transport = StubTransport { _ in
+        await gate.pass()
+        return .init(status: 204)
+    }
+    let session = Session(
+        signIn: signIn, store: store, transport: transport, now: { clock.now }, revokeLimit: .milliseconds(100))
+
+    try await session.signOut()
+
+    #expect(await store.saved == nil)
+    #expect(await transport.requests.map(\.operationID) == ["revoke_device"])
+    await gate.open()
+}
