@@ -25,7 +25,7 @@ func addressesAreNormalized(typed: String, expected: String) throws {
 
 @Test(
     arguments: [
-        "localhost", "a.localhost", "127.0.0.1", "127.255.0.3", "10.0.0.1", "172.16.0.1", "172.31.255.255",
+        "localhost", "127.0.0.1", "127.255.0.3", "10.0.0.1", "172.16.0.1", "172.31.255.255",
         "192.168.1.1", "169.254.0.1", "100.64.0.1", "100.127.255.255", "[::1]", "[fc00::1]", "[fd12:3456::1]",
         "[fe80::1]", "[febf::1]", "nas.local", "a.b.local", "nas", "my_nas",
     ]
@@ -38,7 +38,8 @@ func httpIsAcceptedForLocalHosts(host: String) throws {
 @Test(
     arguments: [
         "drive.example", "10.evil.com", "127.0.0.1.evil.com", "192.168.1.1.nip.io", "localhost.evil.com",
-        "evil.local.com", "evillocalhost.com", "nas.", "localhost.", "8.8.8.8", "0.0.0.0", "9.255.255.255",
+        "evil.local.com", "evillocalhost.com", "nas.", "localhost.",
+        "a.localhost", "8.8.8.8", "0.0.0.0", "9.255.255.255",
         "11.0.0.1", "172.15.0.1", "172.32.0.1", "192.169.0.1", "169.253.0.1", "100.63.0.1", "100.128.0.1",
         "2130706433", "0x7f000001", "0x7f.0.0.1", "127.0.0.0x1", "0177.0.0.1", "010.0.0.1", "127.1",
         "10.0.0.256", "1.10.0.0.1", "[::]", "[2001:db8::1]", "[fe00::1]", "[fec0::1]", "[::ffff:10.0.0.1]",

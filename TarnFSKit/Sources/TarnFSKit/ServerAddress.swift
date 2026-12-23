@@ -138,7 +138,8 @@ public struct ServerAddress: Hashable, Sendable, Codable {
         if last.utf8.allSatisfy(isDigit) || last.hasPrefix("0x") {
             return dottedQuad(labels).map(isLocal(ipv4:)) ?? false
         }
-        return labels.count == 1 || last == "localhost" || last == "local"
+        // Not `*.localhost`: App Transport Security does not treat it as local.
+        return labels.count == 1 || last == "local"
     }
 
     private static func dottedQuad(_ labels: [Substring]) -> [UInt8]? {
