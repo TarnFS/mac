@@ -31,4 +31,5 @@ Scope examples:
 - The sync engine comes from `drive-sync` via a UniFFI XCFramework (Swift Package). The API client is generated from the server OpenAPI spec. Do not hand-write either.
 - English-only UI strings.
 - Verify with: `xcodegen generate && xcodebuild -project TarnFS.xcodeproj -scheme TarnFS -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build`
-- Keep `xcrun swift-format lint --strict -r TarnFS` clean (config in `.swift-format`).
+- Keep `xcrun swift-format lint --strict -r TarnFS TarnFSTests` clean (config in `.swift-format`).
+- This repo is public and CI runs on GitHub-hosted `macos-15`. Never put a self-hosted runner behind it while it is public: a pull request could run code on that machine.
