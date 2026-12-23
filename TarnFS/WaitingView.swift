@@ -4,10 +4,10 @@ struct WaitingView: View {
     let model: AppModel
 
     private var text: String {
-        if case .connecting(let host) = model.state {
-            "Connecting to \(host)"
-        } else {
-            "Finish signing in in your browser"
+        switch model.state {
+        case .connecting(let host): "Connecting to \(host)"
+        case .finishingSignIn: "Finishing sign-in"
+        default: "Finish signing in in your browser"
         }
     }
 

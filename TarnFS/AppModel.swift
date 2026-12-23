@@ -12,6 +12,8 @@ final class AppModel {
         /// Asking whether there is a drive at the address.
         case connecting(host: String)
         case waitingForBrowser
+        /// The browser answered; the code is being exchanged.
+        case finishingSignIn
         case signedIn(username: String, server: ServerAddress)
     }
 
@@ -101,7 +103,7 @@ final class AppModel {
     /// Whether a sign-in is running, which can be cancelled.
     private var isSigningIn: Bool {
         switch state {
-        case .connecting, .waitingForBrowser: true
+        case .connecting, .waitingForBrowser, .finishingSignIn: true
         case .loading, .signedOut, .signedIn: false
         }
     }
@@ -166,6 +168,9 @@ final class AppModel {
             await listener.close()
             throw error
         }
+        try Task.checkCancellation()
+        approveURL = nil
+        state = .finishingSignIn
         return try await SignIn.complete(request, code: code, store: store, transport: transport)
     }
 

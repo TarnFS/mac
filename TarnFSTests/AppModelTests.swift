@@ -197,6 +197,8 @@ private func eventually(_ condition: () async -> Bool) async throws {
         await fixture.startSigningIn()
         fixture.listener.answer(.success("code"))
         try await eventually { await fixture.drive.operations == ["me", "token", "me"] }
+        #expect(fixture.model.state == .finishingSignIn)
+        #expect(fixture.model.approveURL == nil)
 
         fixture.model.cancelSignIn()
         await fixture.drive.releaseMe()
