@@ -359,3 +359,79 @@ func signOutDeletesEvenWhenTheRevokeFails(status: Int) async throws {
     #expect(await transport.requests.map(\.operationID) == ["revoke_device"])
     await gate.open()
 }
+
+@Test func aRefreshThatOutlastsSignOutBringsNothingBack() async throws {
+    let gate = Gate()
+    let clock = TestClock()
+    let signIn = try testSignIn(expiresIn: 900, clock: clock)
+    let store = MemoryStore(signIn)
+    let transport = StubTransport { request in
+        if request.operationID == "token" {
+            await gate.pass()
+            return tokenAnswer(2)
+        }
+        return .init(status: 204)
+    }
+    // The revoke waits for the refresh for a token, so the limit ends it first.
+    let session = Session(
+        signIn: signIn, store: store, transport: transport, now: { clock.now }, revokeLimit: .milliseconds(100))
+    let refresh = Task { try await session.accessToken(replacing: "secret-access-1") }
+    await gate.waitForArrival()
+
+    try await session.signOut()
+    #expect(await store.saved == nil)
+    await gate.open()
+
+    await #expect(throws: TarnFSError.unauthenticated) { try await refresh.value }
+    #expect(await store.saved == nil)
+    #expect(await store.saveAttempts == 0)
+    await #expect(throws: TarnFSError.unauthenticated) { try await session.accessToken() }
+    var states = await session.states().makeAsyncIterator()
+    #expect(await states.next() == .signedOut)
+}
+
+/// A store whose save waits at a gate, like a Keychain that takes its time.
+private actor HangingStore: CredentialStore {
+    nonisolated let gate = Gate()
+    private(set) var saved: SavedSignIn?
+
+    init(_ saved: SavedSignIn) {
+        self.saved = saved
+    }
+
+    func load() -> SavedSignIn? {
+        saved
+    }
+
+    func save(_ signIn: SavedSignIn) async {
+        await gate.pass()
+        saved = signIn
+    }
+
+    func delete() {
+        saved = nil
+    }
+}
+
+@Test func aSaveThatHangsDuringSignOutLeavesNothingSaved() async throws {
+    let clock = TestClock()
+    let signIn = try testSignIn(expiresIn: 900, clock: clock)
+    let store = HangingStore(signIn)
+    let transport = StubTransport { $0.operationID == "token" ? tokenAnswer(2) : .init(status: 204) }
+    let session = Session(
+        signIn: signIn, store: store, transport: transport, now: { clock.now }, revokeLimit: .milliseconds(100))
+    var states = await session.states().makeAsyncIterator()
+    #expect(await states.next() == .signedIn)
+    let refresh = Task { try await session.accessToken(replacing: "secret-access-1") }
+    await store.gate.waitForArrival()
+
+    let signOut = Task { try await session.signOut() }
+    #expect(await states.next() == .signedOut)
+    // Time for a delete that does not wait for the save to get in before it.
+    try await Task.sleep(for: .milliseconds(300))
+    await store.gate.open()
+
+    try await signOut.value
+    _ = await refresh.result
+    #expect(await store.saved == nil)
+}
