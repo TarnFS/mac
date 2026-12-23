@@ -24,37 +24,35 @@ public struct DriveAPI: Sendable {
         transport: any ClientTransport = URLSessionTransport(),
         accessToken: @escaping AccessTokenProvider
     ) {
+        self.init(
+            serverURL: serverURL, transport: transport,
+            middleware: BearerAuthMiddleware(accessToken: accessToken))
+    }
+
+    init(serverURL: URL, transport: any ClientTransport, middleware: BearerAuthMiddleware) {
         client = Client(
             serverURL: serverURL.appending(path: "api/v1"),
             configuration: Configuration(dateTranscoder: ServerDateTranscoder()),
             transport: transport,
-            middlewares: [BearerAuthMiddleware(accessToken: accessToken)]
+            middlewares: [middleware]
         )
     }
 
+    /// Throws a ``TarnFSError``, or `CancellationError`.
     public func me() async throws -> Me {
-        let me = try await client.me().ok.body.json
-        return Me(userID: me.user.id, username: me.user.username, deviceID: me.deviceId)
-    }
-}
-
-/// Signs every request except the one that asks for tokens.
-private struct BearerAuthMiddleware: ClientMiddleware {
-    let accessToken: DriveAPI.AccessTokenProvider
-
-    func intercept(
-        _ request: HTTPRequest,
-        body: HTTPBody?,
-        baseURL: URL,
-        operationID: String,
-        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        var request = request
-        // The token provider may itself call `token` to refresh, so it must not be asked here.
-        if operationID != Operations.Token.id {
-            request.headerFields[.authorization] = "Bearer \(try await accessToken())"
+        do {
+            switch try await client.me() {
+            case .ok(let answer):
+                let me = try answer.body.json
+                return Me(userID: me.user.id, username: me.user.username, deviceID: me.deviceId)
+            case .unauthorized:
+                throw TarnFSError.unauthenticated
+            case .undocumented(let status, let payload):
+                throw TarnFSError.status(status, headers: payload.headerFields)
+            }
+        } catch {
+            throw TarnFSError.from(error)
         }
-        return try await next(request, body, baseURL)
     }
 }
 
