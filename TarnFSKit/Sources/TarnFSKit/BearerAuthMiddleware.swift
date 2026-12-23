@@ -24,8 +24,8 @@ struct BearerAuthMiddleware: ClientMiddleware {
         request.headerFields[.authorization] = "Bearer \(token)"
         let answer = try await next(request, body, baseURL)
         // A body that can be read only once is gone, so such a request is not repeated.
-        guard answer.0.status == .unauthorized, let replaceToken, body.map({ $0.iterationBehavior == .multiple }) ?? true
-        else { return answer }
+        let repeatable = body.map { $0.iterationBehavior == .multiple } ?? true
+        guard answer.0.status == .unauthorized, repeatable, let replaceToken else { return answer }
         request.headerFields[.authorization] = "Bearer \(try await replaceToken(token))"
         return try await next(request, body, baseURL)
     }
