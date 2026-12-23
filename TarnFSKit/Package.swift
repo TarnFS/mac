@@ -19,5 +19,6 @@ let package = Package(
                 .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
             ]
         ),
+        .testTarget(name: "TarnFSKitTests", dependencies: ["TarnFSKit"]),
     ]
 )
