@@ -4,7 +4,8 @@ public enum Callback: Equatable, Sendable, Redacted {
     case code(String)
     /// The redirect with `error=...` and the right state.
     case denied(String)
-    /// The redirect with a code and the right state, but approved by another server (RFC 9207).
+    /// The redirect with a code and the right state, but approved by another server (RFC 9207), or with
+    /// parameters that are repeated or out of order.
     case otherIssuer
     /// The redirect with a code and the right state, from a server that does not say who it is.
     case noIssuer
@@ -32,19 +33,29 @@ public enum Callback: Equatable, Sendable, Redacted {
         }
         if let error = first("error") {
             self = .denied(error)
-        } else if let code = first("code"), !code.isEmpty {
-            let issuers = parameters.filter { $0.name == "iss" }.map(\.value)
-            if issuers.isEmpty {
-                self = .noIssuer
-            } else if issuers.count == 1, server.hasSameOrigin(as: issuers[0]) {
-                // Only one: a second one could come from a redirect URI that someone else made up.
-                self = .code(code)
-            } else {
-                self = .otherIssuer
-            }
         } else {
-            self = .invalid
+            self = Self.codeAnswer(parameters, server: server)
         }
+    }
+
+    /// What a query with the right state and no error says about its code.
+    ///
+    /// Whoever sends the browser to the approve page chooses the redirect URI, query included, and the server
+    /// appends `code`, `state` and `iss` to it. So a parameter may have been planted in front of the server's
+    /// own: each must be there once, and `iss` after `code`.
+    private static func codeAnswer(_ parameters: [(name: String, value: String)], server: ServerAddress) -> Callback {
+        func positions(_ name: String) -> [Int] {
+            parameters.indices.filter { parameters[$0].name == name }
+        }
+        let codes = positions("code")
+        let issuers = positions("iss")
+        guard let code = codes.first, codes.count > 1 || !parameters[code].value.isEmpty else { return .invalid }
+        guard codes.count == 1, positions("state").count == 1 else { return .otherIssuer }
+        guard let issuer = issuers.first else { return .noIssuer }
+        guard issuers.count == 1, issuer > code, server.hasSameOrigin(as: parameters[issuer].value) else {
+            return .otherIssuer
+        }
+        return .code(parameters[code].value)
     }
 
     /// The request target of a raw HTTP request head, if its first line is a `GET` of HTTP/1.x.

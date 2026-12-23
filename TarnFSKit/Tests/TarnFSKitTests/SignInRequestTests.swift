@@ -45,7 +45,7 @@ import Testing
         ("/callback?state=S&code=a+b&iss=https%3A%2F%2Fdrive.example", .code("a b")),
         ("/callback?state=S&code=100%&iss=https%3A%2F%2Fdrive.example", .code("100%")),
         ("/callback?state=S&code=abc&iss=https%3A%2F%2Fdrive.example#x", .code("abc")),
-        ("/callback?state=S&code=first&code=second&iss=https%3A%2F%2Fdrive.example", .code("first")),
+        ("/callback?state=S&code=first&code=second&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
         ("/callback?code=abc&state=X", .invalid),
         ("/callback?code=abc&state=SS", .invalid),
         ("/callback?code=abc&state=X&state=S", .invalid),
@@ -116,6 +116,23 @@ func aCodeNeedsTheServerAsIssuer(server: String, issuer: String, itself: Bool) t
         ("code=c&state=S&iss=https%3A%2F%2Fevil.example&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
         ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&iss=https%3A%2F%2Fevil.example", .otherIssuer),
         ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        // Planted through the redirect URI, in front of what the server appends.
+        ("iss=https%3A%2F%2Fdrive.example&code=c&state=S&iss=https%3A%2F%2Freal.example", .otherIssuer),
+        // The same with a server too old to send one: the planted one is the only one.
+        ("iss=https%3A%2F%2Fdrive.example&code=c&state=S", .otherIssuer),
+        ("code=planted&code=c&state=S&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("code=&code=c&state=S&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("code=planted&iss=https%3A%2F%2Fdrive.example&code=c&state=S", .otherIssuer),
+        ("state=S&code=c&state=S&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&state=X", .otherIssuer),
+        // Names count after decoding.
+        ("%69ss=https%3A%2F%2Fdrive.example&code=c&state=S", .otherIssuer),
+        ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&%69ss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("%63ode=planted&code=c&state=S&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("st%61te=S&code=c&state=S&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("%63ode=c&st%61te=S&%69ss=https%3A%2F%2Fdrive.example", .code("c")),
+        ("state=S&code=c&iss=https%3A%2F%2Fdrive.example", .code("c")),
+        ("code=c&iss=https%3A%2F%2Fdrive.example&state=S", .code("c")),
         // The state comes first.
         ("code=c&state=X&iss=https%3A%2F%2Fevil.example", .invalid),
         ("code=c&state=X", .invalid),
