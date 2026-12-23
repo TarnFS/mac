@@ -32,6 +32,7 @@ func addressesAreNormalized(typed: String, expected: String) throws {
 )
 func httpIsAcceptedForLocalHosts(host: String) throws {
     #expect(try ServerAddress("http://\(host):8080").url.absoluteString == "http://\(host):8080")
+    #expect(try ServerAddress(host).isLocal)
 }
 
 @Test(
@@ -45,6 +46,11 @@ func httpIsAcceptedForLocalHosts(host: String) throws {
 )
 func httpIsRefusedForEverythingElse(host: String) {
     #expect(throws: ServerAddressError.insecureHTTP) { try ServerAddress("http://\(host)") }
+}
+
+@Test(arguments: ["drive.example", "8.8.8.8", "localhost.", "[2001:db8::1]"])
+func otherHostsAreNotLocal(host: String) throws {
+    #expect(try !ServerAddress(host).isLocal)
 }
 
 @Test(

@@ -23,6 +23,8 @@ public enum ServerAddressError: Error, Equatable, Sendable {
 /// Host names are ASCII (write international names in their `xn--` form) and IPv6 zone identifiers are refused.
 public struct ServerAddress: Hashable, Sendable, Codable {
     public let url: URL
+    /// Whether the host is on this Mac or the local network, judged by its name or address alone.
+    public let isLocal: Bool
 
     public init(_ typed: String) throws(ServerAddressError) {
         var text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,6 +66,7 @@ public struct ServerAddress: Hashable, Sendable, Codable {
             let url = URL(string: "\(scheme)://\(host)\(port.map { ":\($0)" } ?? "")\(encodedPath)")
         else { throw .invalid }
         self.url = url
+        self.isLocal = isLocal
     }
 
     public init(from decoder: any Decoder) throws {

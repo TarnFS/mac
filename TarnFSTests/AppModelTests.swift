@@ -22,7 +22,8 @@ private struct Fixture {
         defaults = try #require(UserDefaults(suiteName: suite))
         model = AppModel(
             store: store, transport: drive, openBrowser: { [browser] in browser.open($0) },
-            startListener: startListener ?? { [listener] in listener }, defaults: defaults)
+            startListener: startListener ?? { [listener] in listener }, defaults: defaults,
+            preflightRetry: .init(interval: .milliseconds(10), limit: .seconds(60)))
     }
 
     func cleanUp() {
@@ -112,13 +113,41 @@ private func eventually(_ condition: () async -> Bool) async throws {
         }
 
         await fixture.startSigningIn()
-        #expect(fixture.model.state == .waitingForBrowser)
+        #expect(fixture.model.state == .connecting(host: "drive.example"))
         try await eventually { isSignedIn(fixture.model) }
 
         #expect(await fixture.store.saved?.username == "ada")
-        #expect(await fixture.drive.operations == ["token", "me"])
+        #expect(await fixture.drive.operations == ["me", "token", "me"])
         #expect(fixture.defaults.string(forKey: AppModel.serverDefaultsKey) == "https://drive.example")
         #expect(fixture.model.approveURL == nil)
+    }
+
+    @Test func theBrowserStaysClosedWhenThereIsNoDrive() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.drive.fail(with: .cannotFindHost)
+
+        await fixture.startSigningIn()
+
+        try await eventually { fixture.model.state == .signedOut(.drive(.serverUnreachable)) }
+        #expect(fixture.browser.opened.isEmpty)
+    }
+
+    @Test func connectingCanBeCancelled() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        // A local server is asked again and again, so this stays connecting.
+        await fixture.drive.fail(with: .cannotConnectToHost)
+        await fixture.model.restore()
+        fixture.model.serverText = "http://nas.local"
+        fixture.model.signIn()
+        try await eventually { await fixture.drive.operations.count > 2 }
+        #expect(fixture.model.state == .connecting(host: "nas.local"))
+
+        fixture.model.cancelSignIn()
+
+        #expect(fixture.model.state == .signedOut(nil))
+        #expect(fixture.browser.opened.isEmpty)
     }
 
     @Test func startingTwiceOpensTheBrowserOnce() async throws {
@@ -158,7 +187,7 @@ private func eventually(_ condition: () async -> Bool) async throws {
         #expect(fixture.model.state == .signedOut(nil))
         #expect(fixture.model.approveURL == nil)
         try await eventually { fixture.listener.isClosed }
-        #expect(await fixture.drive.operations == [])
+        #expect(await fixture.drive.operations == ["me"])
     }
 
     @Test func cancellingAfterTheCallbackLeavesNoSignIn() async throws {
@@ -167,7 +196,7 @@ private func eventually(_ condition: () async -> Bool) async throws {
         await fixture.drive.holdMe()
         await fixture.startSigningIn()
         fixture.listener.answer(.success("code"))
-        try await eventually { await fixture.drive.operations.contains("me") }
+        try await eventually { await fixture.drive.operations == ["me", "token", "me"] }
 
         fixture.model.cancelSignIn()
         await fixture.drive.releaseMe()

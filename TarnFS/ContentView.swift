@@ -11,7 +11,7 @@ struct ContentView: View {
                     .accessibilityLabel("Loading")
             case .signedOut(let problem):
                 SignInView(model: model, problem: problem)
-            case .waitingForBrowser:
+            case .connecting, .waitingForBrowser:
                 WaitingView(model: model)
             case .signedIn(let username, let server):
                 SignedInView(model: model, username: username, server: server.url.absoluteString)

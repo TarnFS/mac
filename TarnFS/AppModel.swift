@@ -9,6 +9,8 @@ final class AppModel {
     enum State: Equatable {
         case loading
         case signedOut(SignInProblem?)
+        /// Asking whether there is a drive at the address.
+        case connecting(host: String)
         case waitingForBrowser
         case signedIn(username: String, server: ServerAddress)
     }
@@ -31,6 +33,7 @@ final class AppModel {
     @ObservationIgnored private let openBrowser: @MainActor (URL) -> Bool
     @ObservationIgnored private let startListener: @Sendable () async throws -> any SignInListener
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let preflightRetry: Preflight.Retry
     @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private var attempt: Task<Void, Never>?
 
@@ -39,13 +42,15 @@ final class AppModel {
         transport: any ClientTransport,
         openBrowser: @escaping @MainActor (URL) -> Bool,
         startListener: @escaping @Sendable () async throws -> any SignInListener,
-        defaults: UserDefaults
+        defaults: UserDefaults,
+        preflightRetry: Preflight.Retry = Preflight.Retry()
     ) {
         self.store = store
         self.transport = transport
         self.openBrowser = openBrowser
         self.startListener = startListener
         self.defaults = defaults
+        self.preflightRetry = preflightRetry
         serverText = defaults.string(forKey: Self.serverDefaultsKey) ?? ""
     }
 
@@ -83,7 +88,7 @@ final class AppModel {
             return
         }
         defaults.set(server.url.absoluteString, forKey: Self.serverDefaultsKey)
-        state = .waitingForBrowser
+        state = .connecting(host: server.url.host() ?? "")
 
         let previous = attempt
         attempt = Task {
@@ -93,8 +98,16 @@ final class AppModel {
         }
     }
 
+    /// Whether a sign-in is running, which can be cancelled.
+    private var isSigningIn: Bool {
+        switch state {
+        case .connecting, .waitingForBrowser: true
+        case .loading, .signedOut, .signedIn: false
+        }
+    }
+
     func cancelSignIn() {
-        guard state == .waitingForBrowser else { return }
+        guard isSigningIn else { return }
         attempt?.cancel()
         approveURL = nil
         state = .signedOut(nil)
@@ -138,12 +151,15 @@ final class AppModel {
 
     private func browserSignIn(to server: ServerAddress) async throws -> Session {
         try Task.checkCancellation()
+        try await Preflight.check(server, transport: transport, retry: preflightRetry)
+        try Task.checkCancellation()
         let listener = try await startListener()
         let request = SignInRequest(server: server, loopbackPort: listener.port)
         let code: String
         do {
             try Task.checkCancellation()
             approveURL = request.approveURL
+            state = .waitingForBrowser
             guard openBrowser(request.approveURL) else { throw SignInProblem.browserNotOpened }
             code = try await listener.code(for: request)
         } catch {

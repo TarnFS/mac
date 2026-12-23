@@ -28,12 +28,13 @@ public struct DriveAPI: Sendable {
             middleware: BearerAuthMiddleware(accessToken: accessToken))
     }
 
-    init(serverURL: URL, transport: any ClientTransport, middleware: BearerAuthMiddleware) {
+    /// Without a middleware no request is signed.
+    init(serverURL: URL, transport: any ClientTransport, middleware: BearerAuthMiddleware?) {
         client = Client(
             serverURL: serverURL.appending(path: "api/v1"),
             configuration: Configuration(dateTranscoder: ServerDateTranscoder()),
             transport: transport,
-            middlewares: [middleware]
+            middlewares: middleware.map { [$0] } ?? []
         )
     }
 

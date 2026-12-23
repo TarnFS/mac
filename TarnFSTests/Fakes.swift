@@ -40,10 +40,16 @@ actor MemoryStore: CredentialStore {
 /// A drive that signs everyone in as `ada`, unless told that the refresh token is spent.
 actor FakeDrive: ClientTransport {
     private(set) var operations: [String] = []
+    private var failure: URLError?
     private var holdsMe = false
     private var blocked: CheckedContinuation<Void, Never>?
 
-    /// Keeps the next `me` request waiting until ``releaseMe()``.
+    /// Every request fails from now on; `nil` ends that.
+    func fail(with code: URLError.Code?) {
+        failure = code.map { URLError($0) }
+    }
+
+    /// Keeps the next signed `me` request waiting until ``releaseMe()``.
     func holdMe() {
         holdsMe = true
     }
@@ -58,6 +64,9 @@ actor FakeDrive: ClientTransport {
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         operations.append(operationID)
+        if let failure {
+            throw failure
+        }
         var status = 200
         var answer = ""
         switch operationID {
@@ -72,6 +81,9 @@ actor FakeDrive: ClientTransport {
                      "refresh_token": "secret-refresh-1"}
                     """
             }
+        case "me" where request.headerFields[.authorization] == nil:
+            status = 401
+            answer = #"{"code": "x", "detail": "x", "status": 401, "title": "x", "type": "x"}"#
         case "me":
             if holdsMe {
                 await withCheckedContinuation { blocked = $0 }
@@ -84,8 +96,8 @@ actor FakeDrive: ClientTransport {
         default:
             status = 204
         }
-        let response = HTTPResponse(
-            status: .init(code: status), headerFields: [.contentType: "application/json"])
+        let type = status == 401 ? "application/problem+json" : "application/json"
+        let response = HTTPResponse(status: .init(code: status), headerFields: [.contentType: type])
         return (response, HTTPBody(answer))
     }
 }
