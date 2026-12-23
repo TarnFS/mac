@@ -13,6 +13,11 @@ import Testing
         #expect(version.split(separator: ".").count == 3)
     }
 
+    /// Refresh tokens work once, so only one copy may run.
+    @Test func aSecondCopyCannotBeStarted() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "LSMultipleInstancesProhibited") as? Bool == true)
+    }
+
     /// `http` must stay limited to the local network.
     @Test func transportSecurityAllowsOnlyLocalNetworking() throws {
         let settings = try #require(
