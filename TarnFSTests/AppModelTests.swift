@@ -1,0 +1,248 @@
+import Foundation
+import TarnFSKit
+import Testing
+
+@testable import TarnFS
+
+@MainActor
+private struct Fixture {
+    let store: MemoryStore
+    let drive = FakeDrive()
+    let browser = FakeBrowser()
+    let listener = FakeListener()
+    let defaults: UserDefaults
+    let model: AppModel
+    private let suite = "com.tarnfs.mac.tests.\(UUID().uuidString)"
+
+    init(
+        saved: SavedSignIn? = nil,
+        startListener: (@Sendable () async throws -> any SignInListener)? = nil
+    ) throws {
+        store = MemoryStore(saved)
+        defaults = try #require(UserDefaults(suiteName: suite))
+        model = AppModel(
+            store: store, transport: drive, openBrowser: { [browser] in browser.open($0) },
+            startListener: startListener ?? { [listener] in listener }, defaults: defaults)
+    }
+
+    func cleanUp() {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    /// Signed out, with an address typed in and Sign In pressed.
+    func startSigningIn() async {
+        await model.restore()
+        model.serverText = "drive.example"
+        model.signIn()
+    }
+}
+
+/// Waits for something that happens in another task.
+@MainActor
+private func eventually(_ condition: () async -> Bool) async throws {
+    for _ in 0..<500 {
+        if await condition() { return }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("did not happen within 5 seconds")
+}
+
+@MainActor
+@Suite struct AppModelTests {
+    private func isSignedIn(_ model: AppModel) -> Bool {
+        if case .signedIn(let username, _) = model.state { username == "ada" } else { false }
+    }
+
+    @Test func aSavedSignInIsRestoredWithoutTheNetwork() async throws {
+        let fixture = try Fixture(saved: try testSignIn())
+        defer { fixture.cleanUp() }
+        #expect(fixture.model.state == .loading)
+
+        await fixture.model.restore()
+        await fixture.model.restore()
+
+        #expect(fixture.model.state == .signedIn(username: "ada", server: try ServerAddress("drive.example")))
+        #expect(await fixture.drive.operations == [])
+        #expect(await fixture.store.loads == 1)
+    }
+
+    @Test func withoutASavedSignInItIsSignedOut() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+
+        await fixture.model.restore()
+
+        #expect(fixture.model.state == .signedOut(nil))
+    }
+
+    @Test func aKeychainThatCannotBeReadIsReported() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.store.fail(loading: true)
+
+        await fixture.model.restore()
+
+        #expect(fixture.model.state == .signedOut(.drive(.storage)))
+    }
+
+    @Test func httpOutsideTheLocalNetworkIsRefused() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.model.restore()
+        fixture.model.serverText = "http://drive.example"
+
+        fixture.model.signIn()
+
+        #expect(fixture.model.state == .signedOut(.address(.insecureHTTP)))
+        #expect(SignInProblem.address(.insecureHTTP).message.contains("https"))
+        #expect(fixture.browser.opened.isEmpty)
+    }
+
+    @Test func signingInThroughTheRealListener() async throws {
+        let fixture = try Fixture(startListener: { try await LoopbackListener.start() })
+        defer { fixture.cleanUp() }
+        // The browser approves and follows the redirect.
+        fixture.browser.onOpen = { url in
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard let redirect = query.first(where: { $0.name == "redirect_uri" })?.value,
+                let state = query.first(where: { $0.name == "state" })?.value,
+                let callback = URL(string: "\(redirect)?code=secret-code&state=\(state)")
+            else { return }
+            Task { _ = try await URLSession.shared.data(from: callback) }
+        }
+
+        await fixture.startSigningIn()
+        #expect(fixture.model.state == .waitingForBrowser)
+        try await eventually { isSignedIn(fixture.model) }
+
+        #expect(await fixture.store.saved?.username == "ada")
+        #expect(await fixture.drive.operations == ["token", "me"])
+        #expect(fixture.defaults.string(forKey: AppModel.serverDefaultsKey) == "https://drive.example")
+        #expect(fixture.model.approveURL == nil)
+    }
+
+    @Test func startingTwiceOpensTheBrowserOnce() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.startSigningIn()
+        fixture.model.signIn()
+
+        try await eventually { !fixture.browser.opened.isEmpty }
+        fixture.listener.answer(.success("code"))
+        try await eventually { isSignedIn(fixture.model) }
+
+        #expect(fixture.browser.opened.count == 1)
+    }
+
+    @Test func theBrowserCanBeOpenedAgain() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.startSigningIn()
+        try await eventually { fixture.model.approveURL != nil }
+
+        fixture.model.openBrowserAgain()
+
+        #expect(fixture.browser.opened.count == 2)
+        #expect(Set(fixture.browser.opened).count == 1)
+        fixture.model.cancelSignIn()
+    }
+
+    @Test func cancelStopsWaiting() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.startSigningIn()
+        try await eventually { fixture.model.approveURL != nil }
+
+        fixture.model.cancelSignIn()
+
+        #expect(fixture.model.state == .signedOut(nil))
+        #expect(fixture.model.approveURL == nil)
+        try await eventually { fixture.listener.isClosed }
+        #expect(await fixture.drive.operations == [])
+    }
+
+    @Test func cancellingAfterTheCallbackLeavesNoSignIn() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.drive.holdMe()
+        await fixture.startSigningIn()
+        fixture.listener.answer(.success("code"))
+        try await eventually { await fixture.drive.operations.contains("me") }
+
+        fixture.model.cancelSignIn()
+        await fixture.drive.releaseMe()
+
+        try await eventually { await fixture.drive.operations.contains("revoke_device") }
+        #expect(fixture.model.state == .signedOut(nil))
+        #expect(await fixture.store.saved == nil)
+        #expect(fixture.model.session == nil)
+    }
+
+    @Test(arguments: [
+        (SignInListenerError.denied, SignInProblem.drive(.signInDenied(reason: "access_denied"))),
+        (.timedOut, .timedOut),
+        (.unavailable, .listenerUnavailable),
+    ])
+    func aWaitThatEndsBadlyIsReported(failure: SignInListenerError, problem: SignInProblem) async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        await fixture.startSigningIn()
+
+        fixture.listener.answer(.failure(failure))
+
+        try await eventually { fixture.model.state == .signedOut(problem) }
+    }
+
+    @Test func aBrowserThatDoesNotOpenIsReported() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        fixture.browser.works = false
+
+        await fixture.startSigningIn()
+
+        try await eventually { fixture.model.state == .signedOut(.browserNotOpened) }
+        #expect(fixture.listener.isClosed)
+    }
+
+    @Test func signingOutRevokesAndForgets() async throws {
+        let fixture = try Fixture(saved: try testSignIn())
+        defer { fixture.cleanUp() }
+        await fixture.model.restore()
+
+        await fixture.model.signOut()
+
+        #expect(fixture.model.state == .signedOut(nil))
+        #expect(await fixture.store.saved == nil)
+        #expect(await fixture.drive.operations == ["revoke_device"])
+    }
+
+    @Test func aSignOutThatCannotDeleteCanBeRepeated() async throws {
+        let fixture = try Fixture(saved: try testSignIn())
+        defer { fixture.cleanUp() }
+        await fixture.model.restore()
+        await fixture.store.fail(deleting: true)
+
+        await fixture.model.signOut()
+
+        #expect(isSignedIn(fixture.model))
+        #expect(fixture.model.signOutFailed)
+
+        await fixture.store.fail()
+        await fixture.model.signOut()
+
+        #expect(fixture.model.state == .signedOut(nil))
+        #expect(await fixture.store.saved == nil)
+    }
+
+    @Test func aSignInTheServerDropsSignsOut() async throws {
+        let fixture = try Fixture(saved: try testSignIn(expiresIn: -86400))
+        defer { fixture.cleanUp() }
+        await fixture.model.restore()
+
+        // The first use of the API finds the refresh token spent.
+        _ = try? await fixture.model.session?.accessToken()
+
+        try await eventually { fixture.model.state == .signedOut(.drive(.unauthenticated)) }
+        #expect(await fixture.store.saved == nil)
+    }
+}
