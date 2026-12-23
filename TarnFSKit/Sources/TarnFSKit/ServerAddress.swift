@@ -80,6 +80,18 @@ public struct ServerAddress: Hashable, Sendable, Codable {
         try container.encode(url.absoluteString)
     }
 
+    /// Whether `text` is a URL with the scheme, host and port of this address. Its path does not count.
+    func hasSameOrigin(as text: String) -> Bool {
+        guard text.contains("://"), let other = try? ServerAddress(text) else { return false }
+        return Self.origin(of: url) == Self.origin(of: other.url)
+    }
+
+    /// Scheme, host and port, with the default port filled in. Both are lowercase already.
+    private static func origin(of url: URL) -> [String] {
+        let scheme = url.scheme ?? ""
+        return [scheme, url.host ?? "", String(url.port ?? (scheme == "http" ? 80 : 443))]
+    }
+
     private static func isScheme(_ text: Substring) -> Bool {
         guard let first = text.first, first.isASCII, first.isLetter else { return false }
         return text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }

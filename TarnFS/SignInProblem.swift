@@ -4,6 +4,8 @@ import TarnFSKit
 enum SignInProblem: Error, Equatable {
     case address(ServerAddressError)
     case drive(TarnFSError)
+    case otherServer
+    case serverTooOld
     case timedOut
     case browserNotOpened
     case listenerUnavailable
@@ -36,6 +38,10 @@ enum SignInProblem: Error, Equatable {
             "Too many attempts. Try again later."
         case .drive(.storage):
             "TarnFS could not use your Keychain."
+        case .otherServer:
+            "The sign-in was approved by a different server than the one you entered."
+        case .serverTooOld:
+            "The server is too old to say who it is. Update the server, then sign in again."
         case .timedOut:
             "The sign-in took too long. Try again."
         case .browserNotOpened:

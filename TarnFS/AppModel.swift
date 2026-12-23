@@ -175,6 +175,8 @@ final class AppModel {
         switch error {
         case let problem as SignInProblem: problem
         case SignInListenerError.denied: .drive(.signInDenied(reason: "access_denied"))
+        case SignInListenerError.otherIssuer: .otherServer
+        case SignInListenerError.noIssuer: .serverTooOld
         case SignInListenerError.timedOut: .timedOut
         case SignInListenerError.unavailable: .listenerUnavailable
         case let error as TarnFSError: .drive(error)

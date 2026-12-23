@@ -32,7 +32,7 @@ public struct SignInRequest: Sendable, Redacted {
 
     /// What a request to the loopback listener was.
     public func classify(_ target: String) -> Callback {
-        Callback(target: target, expectedState: pkce.state)
+        Callback(target: target, expectedState: pkce.state, server: server)
     }
 
     /// Encodes everything but the unreserved characters of RFC 3986, so `+` and `&` survive.

@@ -27,8 +27,9 @@ private struct Waiting {
         return try #require(await socket.readToEnd())
     }
 
-    func callback(_ parameters: String) async throws -> String {
-        try await answer(to: "GET /callback?\(parameters)&state=\(state) HTTP/1.1")
+    func callback(_ parameters: String, issuer: String? = "https://drive.example") async throws -> String {
+        let iss = issuer.map { "&iss=\($0)" } ?? ""
+        return try await answer(to: "GET /callback?\(parameters)&state=\(state)\(iss) HTTP/1.1")
     }
 }
 
@@ -59,6 +60,20 @@ private struct Waiting {
         #expect(answer.hasPrefix("HTTP/1.1 200 OK\r\n"))
         #expect(!answer.contains("access_denied"))
         await #expect(throws: SignInListenerError.denied) { try await waiting.code.value }
+    }
+
+    @Test(arguments: [
+        (String?.some("https://evil.example"), SignInListenerError.otherIssuer),
+        (nil, .noIssuer),
+    ])
+    func aCodeFromAnotherIssuerEndsTheWait(issuer: String?, failure: SignInListenerError) async throws {
+        let waiting = try await Waiting()
+
+        let answer = try await waiting.callback("code=secret-code", issuer: issuer)
+
+        #expect(answer.contains("Sign-in did not work"))
+        #expect(!answer.contains("evil"))
+        await #expect(throws: failure) { try await waiting.code.value }
     }
 
     @Test func otherRequestsAreAnsweredAndTheWaitGoesOn() async throws {

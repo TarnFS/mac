@@ -40,12 +40,12 @@ import Testing
 
 @Test(
     arguments: [
-        ("/callback?code=abc&state=S", Callback.code("abc")),
-        ("/callback?state=S&code=a%2Bb", .code("a+b")),
-        ("/callback?state=S&code=a+b", .code("a b")),
-        ("/callback?state=S&code=100%", .code("100%")),
-        ("/callback?state=S&code=abc#x", .code("abc")),
-        ("/callback?state=S&code=first&code=second", .code("first")),
+        ("/callback?code=abc&state=S&iss=https%3A%2F%2Fdrive.example", Callback.code("abc")),
+        ("/callback?state=S&code=a%2Bb&iss=https%3A%2F%2Fdrive.example", .code("a+b")),
+        ("/callback?state=S&code=a+b&iss=https%3A%2F%2Fdrive.example", .code("a b")),
+        ("/callback?state=S&code=100%&iss=https%3A%2F%2Fdrive.example", .code("100%")),
+        ("/callback?state=S&code=abc&iss=https%3A%2F%2Fdrive.example#x", .code("abc")),
+        ("/callback?state=S&code=first&code=second&iss=https%3A%2F%2Fdrive.example", .code("first")),
         ("/callback?code=abc&state=X", .invalid),
         ("/callback?code=abc&state=SS", .invalid),
         ("/callback?code=abc&state=X&state=S", .invalid),
@@ -70,6 +70,64 @@ func callbacksAreClassified(target: String, expected: Callback) throws {
 
     // `description` is redacted, so compare without printing.
     let matches = request.classify(target) == expected
+    #expect(matches)
+}
+
+@Test(
+    arguments: [
+        // The server, what it names as issuer, and whether that is itself.
+        ("drive.example", "https://drive.example", true),
+        ("drive.example", "HTTPS://Drive.Example", true),
+        ("drive.example", "https://drive.example/", true),
+        ("drive.example", "https://drive.example:443", true),
+        ("drive.example:443", "https://drive.example", true),
+        ("http://nas.local", "http://nas.local:80", true),
+        ("drive.example:8443/files", "https://drive.example:8443", true),
+        ("drive.example/files", "https://drive.example", true),
+        ("http://[::1]:8080", "http://[::1]:8080", true),
+        ("drive.example", "https://evil.example", false),
+        ("drive.example", "https://drive.example.evil.example", false),
+        ("drive.example", "https://drive.example@evil.example", false),
+        ("drive.example", "https://drive.example:8443", false),
+        ("drive.example:8443", "https://drive.example", false),
+        ("drive.example", "https://drive.example:80", false),
+        ("drive.example", "http://drive.example", false),
+        ("http://nas.local", "https://nas.local", false),
+        ("drive.example", "drive.example", false),
+        ("drive.example", "", false),
+    ]
+)
+func aCodeNeedsTheServerAsIssuer(server: String, issuer: String, itself: Bool) throws {
+    let request = SignInRequest(
+        server: try ServerAddress(server), loopbackPort: 1, pkce: PKCE(verifier: "v", state: "S"))
+    var target = URLComponents()
+    target.path = "/callback"
+    target.queryItems = [
+        .init(name: "code", value: "c"), .init(name: "state", value: "S"), .init(name: "iss", value: issuer),
+    ]
+
+    let matches = request.classify(try #require(target.string)) == (itself ? .code("c") : .otherIssuer)
+    #expect(matches)
+}
+
+@Test(
+    arguments: [
+        ("code=c&state=S", Callback.noIssuer),
+        ("code=c&state=S&iss=https%3A%2F%2Fevil.example&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&iss=https%3A%2F%2Fevil.example", .otherIssuer),
+        ("code=c&state=S&iss=https%3A%2F%2Fdrive.example&iss=https%3A%2F%2Fdrive.example", .otherIssuer),
+        // The state comes first.
+        ("code=c&state=X&iss=https%3A%2F%2Fevil.example", .invalid),
+        ("code=c&state=X", .invalid),
+        // A refusal gives nothing away, so it needs no issuer.
+        ("error=access_denied&state=S&iss=https%3A%2F%2Fevil.example", .denied("access_denied")),
+    ]
+)
+func theIssuerIsCheckedAfterTheState(query: String, expected: Callback) throws {
+    let request = SignInRequest(
+        server: try ServerAddress("drive.example"), loopbackPort: 1, pkce: PKCE(verifier: "v", state: "S"))
+
+    let matches = request.classify("/callback?\(query)") == expected
     #expect(matches)
 }
 

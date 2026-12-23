@@ -14,6 +14,10 @@ protocol SignInListener: Sendable {
 enum SignInListenerError: Error, Equatable {
     case unavailable
     case denied
+    /// The code was approved by another server than the one signed in to.
+    case otherIssuer
+    /// The server does not say who it is, so its code cannot be trusted.
+    case noIssuer
     case timedOut
 }
 
@@ -148,6 +152,8 @@ final class LoopbackListener: SignInListener {
             switch callback {
             case .code(let code): found.yield(.outcome(.success(code)))
             case .denied: found.yield(.outcome(.failure(.denied)))
+            case .otherIssuer: found.yield(.outcome(.failure(.otherIssuer)))
+            case .noIssuer: found.yield(.outcome(.failure(.noIssuer)))
             case .invalid, .other: break
             }
         } onCancel: {
@@ -190,6 +196,8 @@ final class LoopbackListener: SignInListener {
                 ("200 OK", "You are signed in", "You can close this tab and go back to TarnFS.")
             case .denied:
                 ("200 OK", "Sign-in cancelled", "You can close this tab and go back to TarnFS.")
+            case .otherIssuer, .noIssuer:
+                ("200 OK", "Sign-in did not work", "Go back to TarnFS to see why.")
             case .invalid:
                 ("400 Bad Request", "Invalid request", "Start the sign-in again in TarnFS.")
             case .other:

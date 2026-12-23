@@ -1,16 +1,20 @@
 /// A request to the loopback listener.
 public enum Callback: Equatable, Sendable, Redacted {
-    /// The redirect with a code and the right state.
+    /// The redirect with a code, the right state and the server itself as issuer.
     case code(String)
     /// The redirect with `error=...` and the right state.
     case denied(String)
+    /// The redirect with a code and the right state, but approved by another server (RFC 9207).
+    case otherIssuer
+    /// The redirect with a code and the right state, from a server that does not say who it is.
+    case noIssuer
     /// The callback path with a wrong or missing state, or without a code.
     case invalid
     /// Some other path, such as a favicon.
     case other
 
     /// - Parameter target: The request target, such as `/callback?code=..&state=..`.
-    init(target: String, expectedState: String) {
+    init(target: String, expectedState: String, server: ServerAddress) {
         let beforeFragment = target.prefix { $0 != "#" }
         let path = beforeFragment.prefix { $0 != "?" }
         guard path == "/callback" else {
@@ -29,7 +33,15 @@ public enum Callback: Equatable, Sendable, Redacted {
         if let error = first("error") {
             self = .denied(error)
         } else if let code = first("code"), !code.isEmpty {
-            self = .code(code)
+            let issuers = parameters.filter { $0.name == "iss" }.map(\.value)
+            if issuers.isEmpty {
+                self = .noIssuer
+            } else if issuers.count == 1, server.hasSameOrigin(as: issuers[0]) {
+                // Only one: a second one could come from a redirect URI that someone else made up.
+                self = .code(code)
+            } else {
+                self = .otherIssuer
+            }
         } else {
             self = .invalid
         }

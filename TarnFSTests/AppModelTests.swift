@@ -106,7 +106,7 @@ private func eventually(_ condition: () async -> Bool) async throws {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             guard let redirect = query.first(where: { $0.name == "redirect_uri" })?.value,
                 let state = query.first(where: { $0.name == "state" })?.value,
-                let callback = URL(string: "\(redirect)?code=secret-code&state=\(state)")
+                let callback = URL(string: "\(redirect)?code=secret-code&state=\(state)&iss=https://drive.example")
             else { return }
             Task { _ = try await URLSession.shared.data(from: callback) }
         }
@@ -180,6 +180,8 @@ private func eventually(_ condition: () async -> Bool) async throws {
 
     @Test(arguments: [
         (SignInListenerError.denied, SignInProblem.drive(.signInDenied(reason: "access_denied"))),
+        (.otherIssuer, .otherServer),
+        (.noIssuer, .serverTooOld),
         (.timedOut, .timedOut),
         (.unavailable, .listenerUnavailable),
     ])
