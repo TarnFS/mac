@@ -12,7 +12,8 @@ public enum SignIn {
         code: String,
         store: any CredentialStore,
         transport: any ClientTransport = URLSessionTransport(),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        revokeLimit: Duration = Session.defaultRevokeLimit
     ) async throws -> Session {
         let tokens = TokenService(server: request.server, transport: transport, now: now)
         let grant: TokenGrant
@@ -31,11 +32,18 @@ public enum SignIn {
         let signIn = SavedSignIn(
             server: request.server, accessToken: grant.accessToken, expiresAt: grant.expiresAt,
             refreshToken: grant.refreshToken, username: me.username, deviceID: deviceID)
+        // From here on the device is known, so a sign-in that does not finish does not leave it behind.
         do {
-            try await store.save(signIn)
+            try Task.checkCancellation()
+            do {
+                try await store.save(signIn)
+            } catch {
+                throw TarnFSError.storage
+            }
         } catch {
-            throw TarnFSError.storage
+            await revokeDevice(deviceID, using: api, within: revokeLimit)
+            throw error
         }
-        return Session(signIn: signIn, store: store, transport: transport, now: now)
+        return Session(signIn: signIn, store: store, transport: transport, now: now, revokeLimit: revokeLimit)
     }
 }

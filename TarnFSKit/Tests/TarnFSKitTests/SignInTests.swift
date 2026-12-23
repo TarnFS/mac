@@ -82,3 +82,68 @@ func failedSignInsSaveNothing(
         #expect(!"\(error) \(String(reflecting: error)) \(dumped)".contains("secret"))
     }
 }
+
+@Test func aSignInThatCannotBeSavedRevokesTheDevice() async throws {
+    let store = MemoryStore()
+    await store.fail(saving: true)
+    let transport = StubTransport { request in
+        switch request.operationID {
+        case "token": tokenAnswer(1)
+        case "me": meAnswer()
+        default: .init(status: 204)
+        }
+    }
+
+    await #expect(throws: TarnFSError.storage) {
+        try await SignIn.complete(makeRequest(), code: "c", store: store, transport: transport)
+    }
+
+    let revoke = try #require(await transport.requests(to: "revoke_device").first)
+    #expect(revoke.path == "/auth/devices/\(testDeviceID)")
+    #expect(revoke.authorization == "Bearer secret-access-1")
+}
+
+@Test func aSignInCancelledAfterTheExchangeRevokesAndSavesNothing() async throws {
+    let gate = Gate()
+    let store = MemoryStore()
+    let transport = StubTransport { request in
+        switch request.operationID {
+        case "token": return tokenAnswer(1)
+        case "me":
+            await gate.pass()
+            return meAnswer()
+        default: return .init(status: 204)
+        }
+    }
+    let attempt = Task {
+        try await SignIn.complete(makeRequest(), code: "c", store: store, transport: transport)
+    }
+    await gate.waitForArrival()
+    attempt.cancel()
+    await gate.open()
+
+    await #expect(throws: CancellationError.self) { try await attempt.value }
+    #expect(await store.saveAttempts == 0)
+    #expect(await transport.requests(to: "revoke_device").count == 1)
+}
+
+@Test func aFailedSignInDoesNotWaitForAHangingRevoke() async throws {
+    let gate = Gate()
+    let store = MemoryStore()
+    await store.fail(saving: true)
+    let transport = StubTransport { request in
+        switch request.operationID {
+        case "token": return tokenAnswer(1)
+        case "me": return meAnswer()
+        default:
+            await gate.pass()
+            return .init(status: 204)
+        }
+    }
+
+    await #expect(throws: TarnFSError.storage) {
+        try await SignIn.complete(
+            makeRequest(), code: "c", store: store, transport: transport, revokeLimit: .milliseconds(100))
+    }
+    await gate.open()
+}
