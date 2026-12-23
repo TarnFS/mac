@@ -64,6 +64,18 @@ jobs:
           app=build/Build/Products/Release/TarnFS.app
           codesign --verify --strict --verbose=2 "$app"
           codesign -d --entitlements - "$app"
+          plist="$RUNNER_TEMP/entitlements.plist"
+          codesign -d --entitlements - --xml "$app" > "$plist"
+          for key in app-sandbox network.client network.server; do
+            if [ "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.$key" "$plist")" != true ]; then
+              echo "::error::the app lacks com.apple.security.$key"
+              exit 1
+            fi
+          done
+          if /usr/libexec/PlistBuddy -c "Print :com.apple.security.get-task-allow" "$plist" > /dev/null 2>&1; then
+            echo "::error::the Release app has com.apple.security.get-task-allow"
+            exit 1
+          fi
           lipo "$app/Contents/MacOS/TarnFS" -verify_arch arm64 x86_64
           ditto -c -k --keepParent "$app" TarnFS.zip
       - uses: actions/upload-artifact@v7

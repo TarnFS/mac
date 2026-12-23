@@ -33,6 +33,10 @@ targets:
         CODE_SIGN_ENTITLEMENTS: TarnFS/TarnFS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          # Keeps com.apple.security.get-task-allow, which lets a debugger attach, out of what is shipped.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
   TarnFSTests:
     type: bundle.unit-test
     platform: macOS
