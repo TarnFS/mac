@@ -8,8 +8,8 @@ let package = Package(
         .library(name: "TarnFSKit", targets: ["TarnFSKit"])
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.12.2"),
-        .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.4.0"),
+        .package(url: "https://github.com/apple/swift-openapi-runtime", exact: "1.12.2"),
+        .package(url: "https://github.com/apple/swift-openapi-urlsession", exact: "1.4.0"),
         // Linux only: Apple platforms have CryptoKit.
         .package(url: "https://github.com/apple/swift-crypto", from: "3.0.0"),
     ],
