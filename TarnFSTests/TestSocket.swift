@@ -54,6 +54,12 @@ struct TestSocket: Sendable {
         }
     }
 
+    /// Whether the other side has not closed and has sent nothing.
+    func isOpen() -> Bool {
+        var byte: UInt8 = 0
+        return recv(descriptor, &byte, 1, MSG_DONTWAIT) < 0 && errno == EAGAIN
+    }
+
     func close() {
         Darwin.close(descriptor)
     }

@@ -115,6 +115,26 @@ private struct Waiting {
         #expect(try await waiting.code.value == "abc")
     }
 
+    @Test func theOldestConnectionIsDroppedForOneMoreThanTheLimit() async throws {
+        let waiting = try await Waiting(readLimit: .seconds(60))
+        var sockets: [TestSocket] = []
+        defer {
+            for socket in sockets {
+                socket.close()
+            }
+        }
+        for _ in 0...LoopbackListener.maxConnections {
+            sockets.append(try #require(TestSocket(port: waiting.listener.port)))
+        }
+
+        // Closed well before the read limit, which `readToEnd` would not wait for.
+        #expect(await sockets[0].readToEnd() == "")
+        #expect(sockets.dropFirst().allSatisfy { $0.isOpen() })
+
+        _ = try await waiting.callback("code=abc")
+        #expect(try await waiting.code.value == "abc")
+    }
+
     @Test func anEndlessRequestLineIsDropped() async throws {
         let waiting = try await Waiting(readLimit: .seconds(60))
         let socket = try #require(TestSocket(port: waiting.listener.port))

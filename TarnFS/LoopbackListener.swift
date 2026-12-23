@@ -24,9 +24,12 @@ enum SignInListenerError: Error, Equatable {
 /// A tiny HTTP server on `127.0.0.1`, on a port the system chooses, that lives for one sign-in.
 final class LoopbackListener: SignInListener {
     static let maxRequestHead = 16 * 1024
+    /// The oldest connection is dropped for one more, so the browser is never kept out.
+    static let maxConnections = 32
 
     private enum Event: Sendable {
         case connection(NWConnection)
+        case served(NWConnection)
         case outcome(Result<String, SignInListenerError>)
     }
 
@@ -120,11 +123,24 @@ final class LoopbackListener: SignInListener {
                     found.yield(.outcome(.failure(.timedOut)))
                 }
             }
+            // The connections being served, oldest first.
+            var open: [NWConnection] = []
             // Ends early when the calling task is cancelled.
             for await event in events {
                 switch event {
                 case .connection(let connection):
-                    group.addTask { await self.serve(connection, for: request) }
+                    if open.count == Self.maxConnections {
+                        open.removeFirst().cancel()
+                    }
+                    open.append(connection)
+                    // Started here, so that it can only be dropped afterwards.
+                    connection.start(queue: queue)
+                    group.addTask {
+                        await self.serve(connection, for: request)
+                        self.found.yield(.served(connection))
+                    }
+                case .served(let connection):
+                    open.removeAll { $0 === connection }
                 case .outcome(let outcome):
                     group.cancelAll()
                     return outcome.mapError { $0 as any Error }
@@ -136,7 +152,6 @@ final class LoopbackListener: SignInListener {
     }
 
     private func serve(_ connection: NWConnection, for request: SignInRequest) async {
-        connection.start(queue: queue)
         let timer = Task { [readLimit] in
             try await Task.sleep(for: readLimit)
             connection.cancel()
