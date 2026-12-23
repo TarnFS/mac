@@ -17,6 +17,15 @@ xcodebuild -project TarnFS.xcodeproj -scheme TarnFS -destination 'platform=macOS
 
 `project.yml` is the source of truth; the generated `TarnFS.xcodeproj` is not committed.
 
+Everything without UI is in the local package `TarnFSKit`. These two need only Docker, so no Mac:
+
+```sh
+sh scripts/test-kit.sh
+TARNFS_OPENAPI=/path/to/openapi.json sh scripts/generate-api.sh
+```
+
+The first runs the package tests. The second regenerates the API client from the server's OpenAPI file; commit the generated code, never the file itself.
+
 ## Builds from CI
 
 Every push to `main` uploads `TarnFS-app` (universal, kept 14 days) on the run's page under Actions. It is ad-hoc signed, not notarized, so macOS blocks a downloaded copy until you clear the quarantine flag:
@@ -27,7 +36,7 @@ xattr -dr com.apple.quarantine TarnFS.app
 
 ## Status
 
-App shell only; the File Provider extension comes later.
+You can sign in to a drive in your browser, stay signed in (the sign-in is kept in your Keychain) and sign out. There is no file browsing yet, and the File Provider extension comes later.
 
 ## Spec
 
