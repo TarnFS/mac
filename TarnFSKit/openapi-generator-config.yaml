@@ -1,0 +1,12 @@
+# Read by scripts/generate-api.sh. Add an operation to the filter when the app starts using it.
+generate:
+  - types
+  - client
+accessModifier: package
+namingStrategy: idiomatic
+filter:
+  operations:
+    - me
+    - token
+    - list_devices
+    - revoke_device
