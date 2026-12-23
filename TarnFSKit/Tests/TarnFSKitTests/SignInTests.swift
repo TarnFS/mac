@@ -147,3 +147,63 @@ func failedSignInsSaveNothing(
     }
     await gate.open()
 }
+
+@Test(arguments: [1, 2])
+func aFailedMeIsAskedOnceMore(failures: Int) async throws {
+    let store = MemoryStore()
+    let transport = StubTransport { request in
+        if request.operationID == "token" { return tokenAnswer(1) }
+        return meAnswer()
+    }
+    let flaky = FlakyTransport(transport, operation: "me", failures: failures)
+    var expected: TarnFSError?
+
+    do {
+        _ = try await SignIn.complete(makeRequest(), code: "c", store: store, transport: flaky)
+    } catch {
+        expected = error as? TarnFSError
+    }
+
+    #expect(expected == (failures == 1 ? nil : .serverUnreachable))
+    #expect(await flaky.attempts == 2)
+    #expect(await store.saveAttempts == (failures == 1 ? 1 : 0))
+}
+
+@Test func aCancelledMeIsNotAskedAgain() async throws {
+    let transport = StubTransport { request in
+        if request.operationID == "token" { return tokenAnswer(1) }
+        throw URLError(.cancelled)
+    }
+
+    await #expect(throws: CancellationError.self) {
+        try await SignIn.complete(makeRequest(), code: "c", store: MemoryStore(), transport: transport)
+    }
+    #expect(await transport.requests(to: "me").count == 1)
+}
+
+/// Fails the first requests of one operation as if the connection broke.
+private actor FlakyTransport: ClientTransport {
+    private let base: StubTransport
+    private let operation: String
+    private var failures: Int
+    private(set) var attempts = 0
+
+    init(_ base: StubTransport, operation: String, failures: Int) {
+        self.base = base
+        self.operation = operation
+        self.failures = failures
+    }
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        if operationID == operation {
+            attempts += 1
+            if failures > 0 {
+                failures -= 1
+                throw URLError(.networkConnectionLost)
+            }
+        }
+        return try await base.send(request, body: body, baseURL: baseURL, operationID: operationID)
+    }
+}

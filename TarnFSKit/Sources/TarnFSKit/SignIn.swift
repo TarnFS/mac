@@ -25,7 +25,14 @@ public enum SignIn {
         guard grant.isBearer else { throw TarnFSError.unexpectedAnswer }
 
         let api = DriveAPI(serverURL: request.server.url, transport: transport) { grant.accessToken }
-        let me = try await api.me()
+        let me: DriveAPI.Me
+        do {
+            me = try await api.me()
+        } catch is TarnFSError {
+            // Asked once more: the code is spent, so giving up here means signing in all over again.
+            try Task.checkCancellation()
+            me = try await api.me()
+        }
         guard let deviceID = me.deviceID else { throw TarnFSError.unexpectedAnswer }
 
         let signIn = SavedSignIn(
