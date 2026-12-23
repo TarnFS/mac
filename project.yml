@@ -9,17 +9,24 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_HARDENED_RUNTIME: YES
+packages:
+  TarnFSKit:
+    path: TarnFSKit
 targets:
   TarnFS:
     type: application
     platform: macOS
     sources:
       - TarnFS
+    dependencies:
+      - package: TarnFSKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tarnfs.mac
         PRODUCT_NAME: TarnFS
         GENERATE_INFOPLIST_FILE: YES
+        # Holds what has no INFOPLIST_KEY_ setting; Xcode merges the generated keys into it.
+        INFOPLIST_FILE: TarnFS/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: TarnFS
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSHumanReadableCopyright: "Licensed under AGPL-3.0-only"
@@ -48,5 +55,6 @@ schemes:
       config: Debug
       targets:
         - TarnFSTests
+        - package: TarnFSKit/TarnFSKitTests
     archive:
       config: Release

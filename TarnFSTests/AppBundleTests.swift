@@ -12,4 +12,17 @@ import Testing
         let version = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         #expect(version.split(separator: ".").count == 3)
     }
+
+    /// `http` must stay limited to the local network.
+    @Test func transportSecurityAllowsOnlyLocalNetworking() throws {
+        let settings = try #require(
+            Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any])
+        #expect(Array(settings.keys) == ["NSAllowsLocalNetworking"])
+        #expect(settings["NSAllowsLocalNetworking"] as? Bool == true)
+    }
+
+    @Test func theLocalNetworkPromptSaysWhy() {
+        let reason = Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") as? String
+        #expect(reason == "TarnFS connects to your drive on the local network.")
+    }
 }
