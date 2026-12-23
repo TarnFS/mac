@@ -13,11 +13,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job on purpose: hosted macOS runners are scarce, and a job that waits
-  # 15 minutes for one is cancelled. The whole run takes about 2 minutes.
+  # Intel on purpose: jobs on the arm64 `macos-15` runners were often cancelled
+  # after waiting 15 minutes for a machine. Intel is slower (about 11 minutes)
+  # but starts at once, and the app is still built for both architectures.
   build:
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Lint
