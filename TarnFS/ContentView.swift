@@ -1,12 +1,25 @@
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        Text("TarnFS")
-            .padding()
-    }
-}
+    let model: AppModel
 
-#Preview {
-    ContentView()
+    var body: some View {
+        Group {
+            switch model.state {
+            case .loading:
+                ProgressView()
+                    .accessibilityLabel("Loading")
+            case .signedOut(let problem):
+                SignInView(model: model, problem: problem)
+            case .waitingForBrowser:
+                WaitingView(model: model)
+            case .signedIn(let username, let server):
+                SignedInView(model: model, username: username, server: server.url.absoluteString)
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+        .frame(minHeight: 180)
+        .task { await model.restore() }
+    }
 }
