@@ -22,7 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Lint
-        run: xcrun swift-format lint --strict -r TarnFS TarnFSTests
+        # Everything written by hand; the generated client is left as the generator wrote it.
+        run: >
+          find TarnFS TarnFSTests TarnFSKit/Package.swift TarnFSKit/Sources TarnFSKit/Tests
+          -name '*.swift' -not -path '*/Generated/*' -print0
+          | xargs -0 xcrun swift-format lint --strict
       - name: Install xcodegen
         if: ${{ !cancelled() }}
         # The official release, pinned by hash: brew took about 8 minutes here.
