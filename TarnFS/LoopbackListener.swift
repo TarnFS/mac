@@ -193,7 +193,7 @@ final class LoopbackListener: SignInListener {
         let (status, title, text) =
             switch callback {
             case .code:
-                ("200 OK", "You are signed in", "You can close this tab and go back to TarnFS.")
+                ("200 OK", "Approved", "Go back to TarnFS to finish.")
             case .denied:
                 ("200 OK", "Sign-in cancelled", "You can close this tab and go back to TarnFS.")
             case .otherIssuer, .noIssuer:

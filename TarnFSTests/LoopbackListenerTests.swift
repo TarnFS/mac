@@ -40,6 +40,8 @@ private struct Waiting {
         let answer = try await waiting.callback("code=secret-code")
 
         #expect(try await waiting.code.value == "secret-code")
+        // The code is not exchanged yet, so the page does not claim to be signed in.
+        #expect(answer.contains("<h1>Approved</h1><p>Go back to TarnFS to finish.</p>"))
         #expect(answer.hasPrefix("HTTP/1.1 200 OK\r\n"))
         #expect(answer.contains("\r\nContent-Type: text/html; charset=utf-8\r\n"))
         #expect(answer.contains("\r\nCache-Control: no-store\r\n"))
