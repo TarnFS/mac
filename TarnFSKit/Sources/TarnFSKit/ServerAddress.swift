@@ -145,7 +145,10 @@ public struct ServerAddress: Hashable, Sendable, Codable {
 
     private static func ipv6(_ text: Substring) -> [UInt8]? {
         var address = in6_addr()
-        guard inet_pton(AF_INET6, String(text), &address) == 1 else { return nil }
+        // Darwin's `inet_pton` also takes a zone identifier (`fe80::1%25en0`), so only address characters pass.
+        guard text.allSatisfy({ $0.isHexDigit || $0 == ":" || $0 == "." }),
+            inet_pton(AF_INET6, String(text), &address) == 1
+        else { return nil }
         return withUnsafeBytes(of: &address) { Array($0) }
     }
 
