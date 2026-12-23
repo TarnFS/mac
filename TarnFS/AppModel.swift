@@ -29,6 +29,8 @@ final class AppModel {
     private(set) var signOutFailed = false
     /// There is never more than one, because refresh tokens work once.
     @ObservationIgnored private(set) var session: Session?
+    /// Asks the server about a restored sign-in.
+    @ObservationIgnored private(set) var serverCheck: Task<Void, Never>?
 
     @ObservationIgnored private let store: any CredentialStore
     @ObservationIgnored private let transport: any ClientTransport
@@ -65,13 +67,17 @@ final class AppModel {
             defaults: .standard)
     }
 
-    /// Takes up the saved sign-in, without asking the server.
+    /// Takes up the saved sign-in at once, then asks the server whether it still counts.
     func restore() async {
         guard state == .loading, !isRestoring else { return }
         isRestoring = true
         do {
             if let signIn = try await store.load() {
-                adopt(Session(signIn: signIn, store: store, transport: transport))
+                let session = Session(signIn: signIn, store: store, transport: transport)
+                adopt(session)
+                // The device may have been revoked since. The session signs out if the sign-in is refused;
+                // being offline or a server that fails changes nothing.
+                serverCheck = Task { _ = try? await session.api.me() }
             } else {
                 state = .signedOut(nil)
             }

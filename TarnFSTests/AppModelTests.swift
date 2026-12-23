@@ -54,16 +54,21 @@ private func eventually(_ condition: () async -> Bool) async throws {
         if case .signedIn(let username, _) = model.state { username == "ada" } else { false }
     }
 
-    @Test func aSavedSignInIsRestoredWithoutTheNetwork() async throws {
+    @Test func aSavedSignInIsRestoredBeforeTheServerAnswers() async throws {
         let fixture = try Fixture(saved: try testSignIn())
         defer { fixture.cleanUp() }
         #expect(fixture.model.state == .loading)
+        await fixture.drive.holdMe()
 
         await fixture.model.restore()
         await fixture.model.restore()
 
         #expect(fixture.model.state == .signedIn(username: "ada", server: try ServerAddress("drive.example")))
-        #expect(await fixture.drive.operations == [])
+        try await eventually { await fixture.drive.operations == ["me"] }
+        await fixture.drive.releaseMe()
+        await fixture.model.serverCheck?.value
+        // Asked once, however often the window appears.
+        #expect(await fixture.drive.operations == ["me"])
         #expect(await fixture.store.loads == 1)
     }
 
@@ -241,12 +246,13 @@ private func eventually(_ condition: () async -> Bool) async throws {
         let fixture = try Fixture(saved: try testSignIn())
         defer { fixture.cleanUp() }
         await fixture.model.restore()
+        await fixture.model.serverCheck?.value
 
         await fixture.model.signOut()
 
         #expect(fixture.model.state == .signedOut(nil))
         #expect(await fixture.store.saved == nil)
-        #expect(await fixture.drive.operations == ["revoke_device"])
+        #expect(await fixture.drive.operations == ["me", "revoke_device"])
     }
 
     @Test func aSignOutTheServerDoesNotHearOfSaysSo() async throws {
@@ -279,15 +285,34 @@ private func eventually(_ condition: () async -> Bool) async throws {
         #expect(await fixture.store.saved == nil)
     }
 
-    @Test func aSignInTheServerDropsSignsOut() async throws {
-        let fixture = try Fixture(saved: try testSignIn(expiresIn: -86400))
+    /// An expired token finds the refresh token spent; a good one is refused first, as after a revoke.
+    @Test(arguments: [-86400.0, 900.0])
+    func aRestoredSignInTheServerRefusesSignsOut(expiresIn: TimeInterval) async throws {
+        let fixture = try Fixture(saved: try testSignIn(expiresIn: expiresIn))
         defer { fixture.cleanUp() }
-        await fixture.model.restore()
+        await fixture.drive.answerMe(status: 401)
 
-        // The first use of the API finds the refresh token spent.
-        _ = try? await fixture.model.session?.accessToken()
+        await fixture.model.restore()
 
         try await eventually { fixture.model.state == .signedOut(.drive(.unauthenticated)) }
         #expect(await fixture.store.saved == nil)
+    }
+
+    @Test(arguments: [0, 500, 429])
+    func aRestoredSignInSurvivesAServerThatCannotTell(status: Int) async throws {
+        let saved = try testSignIn()
+        let fixture = try Fixture(saved: saved)
+        defer { fixture.cleanUp() }
+        if status == 0 {
+            await fixture.drive.fail(with: .notConnectedToInternet)
+        } else {
+            await fixture.drive.answerMe(status: status)
+        }
+
+        await fixture.model.restore()
+        await fixture.model.serverCheck?.value
+
+        #expect(isSignedIn(fixture.model))
+        #expect(await fixture.store.saved == saved)
     }
 }

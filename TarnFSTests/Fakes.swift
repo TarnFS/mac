@@ -41,12 +41,18 @@ actor MemoryStore: CredentialStore {
 actor FakeDrive: ClientTransport {
     private(set) var operations: [String] = []
     private var failure: URLError?
+    private var meStatus = 200
     private var holdsMe = false
     private var blocked: CheckedContinuation<Void, Never>?
 
     /// Every request fails from now on; `nil` ends that.
     func fail(with code: URLError.Code?) {
         failure = code.map { URLError($0) }
+    }
+
+    /// What signed `me` requests are answered with.
+    func answerMe(status: Int) {
+        meStatus = status
     }
 
     /// Keeps the next signed `me` request waiting until ``releaseMe()``.
@@ -81,8 +87,8 @@ actor FakeDrive: ClientTransport {
                      "refresh_token": "secret-refresh-1"}
                     """
             }
-        case "me" where request.headerFields[.authorization] == nil:
-            status = 401
+        case "me" where request.headerFields[.authorization] == nil || meStatus != 200:
+            status = request.headerFields[.authorization] == nil ? 401 : meStatus
             answer = #"{"code": "x", "detail": "x", "status": 401, "title": "x", "type": "x"}"#
         case "me":
             if holdsMe {
